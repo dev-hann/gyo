@@ -64,25 +64,29 @@ Permissions the system has to ask the user for, such as contacts or SMS, go in `
 
 ## The back button
 
-On Android, the back button and the back gesture first close a full-screen video, then go to the previous page, then put the app behind the one in front.
+On Android, the back button and the back gesture first close a full-screen video. Every other press goes to the page: the app dispatches `gyo:backbutton` on `window`, a cancelable event whose `detail.canGoBack` says whether the WebView has a page to go back to, which the page cannot know by itself. The app waits for the page: a press the page takes does nothing else, and a press it leaves puts the app behind the one in front, where it keeps its state.
 
-A page can take the back press itself. The app dispatches `gyo:backbutton` on `window`; call `preventDefault()` to keep the app from acting on it.
+The page decides what Back does in it. Take the press with `preventDefault()`, whatever you then do:
 
 ```typescript
-// A modal that has to stay open: the back press does nothing.
 window.addEventListener('gyo:backbutton', (event) => {
-  if (mandatoryDialog.open) event.preventDefault();
-});
-
-// A modal that closes on back: close it and take the press.
-window.addEventListener('gyo:backbutton', (event) => {
-  if (!drawer.open) return;
-  drawer.close();
-  event.preventDefault();
+  // An overlay is open: close the frontmost one, the way its own close button does.
+  if (closeFrontmostOverlay()) {
+    event.preventDefault();
+    return;
+  }
+  // A page before this one: go there, the way the app's own back arrow does.
+  if (event.detail.canGoBack) {
+    window.history.back();
+    event.preventDefault();
+  }
+  // Nothing to close and nowhere to go: the press is left alone, and the app goes behind the one in front.
 });
 ```
 
-Nothing is asynchronous here: the decision is taken when the event arrives. To decide later, call `preventDefault()` and then `window.history.back()` yourself.
+The app never goes back in the history for the page. A page of several screens gives each its own history entry (`history.pushState`), so that `canGoBack` says true on all but the first, and `history.back()` returns to the one before.
+
+Nothing is asynchronous here: the decision is taken when the event arrives. A page that takes Back once takes it always; a page that does not listen for `gyo:backbutton` is put behind the one in front on every press, wherever it is. A page that cannot answer, such as the server's error page or one still loading, leaves the press alone the same way.
 
 ## Project Structure
 

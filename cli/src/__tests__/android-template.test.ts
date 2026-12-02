@@ -37,6 +37,9 @@ describe('Android shell', () => {
     /** The page's `window`, as far as the script is concerned: where the event goes and who hears it. */
     let page: EventTarget;
 
+    /** Where in the script the shell puts the WebView's own answer about its history. */
+    const CAN_GO_BACK = '${webView.canGoBack()}';
+
     beforeEach(() => {
       page = new EventTarget();
       Object.assign(globalThis, { window: page });
@@ -47,16 +50,17 @@ describe('Android shell', () => {
     });
 
     /** Runs what the shell asks the page when Back is pressed; true when the page takes it. */
-    function askThePage(): unknown {
-      const script = activity().match(/askThePageAboutBack = """([\s\S]*?)"""/)?.[1];
+    function askThePage(canGoBack = false): unknown {
+      const script = activity().match(/askThePageAboutBack\(\)[^\n]*= """([\s\S]*?)"""/)?.[1];
       if (script === undefined) {
         throw new Error('The shell does not ask the page about Back');
       }
-      // As a script, for its completion value: that is what evaluateJavascript hands back.
-      return (0, eval)(script);
+      // With the WebView's answer where the shell puts it. Then as a script, for its
+      // completion value: that is what evaluateJavascript hands back.
+      return (0, eval)(script.replace(CAN_GO_BACK, String(canGoBack)));
     }
 
-    it('should leave the back press to the shell when nothing on the page takes it', () => {
+    it('should leave the press to the app when nothing on the page takes it', () => {
       expect(askThePage()).toBe(false);
     });
 
@@ -69,18 +73,34 @@ describe('Android shell', () => {
       page.removeEventListener('gyo:backbutton', stay);
     });
 
-    it('should tell the page with a cancelable event on window', () => {
-      const heard: Event[] = [];
+    it('should tell the page with a cancelable event on window, and whether it can go back', () => {
+      const heard: CustomEvent[] = [];
       const listen = (event: Event): void => {
-        heard.push(event);
+        heard.push(event as CustomEvent);
       };
       page.addEventListener('gyo:backbutton', listen);
 
-      askThePage();
+      askThePage(true);
+      askThePage(false);
 
-      expect(heard).toHaveLength(1);
-      expect(heard[0]).toMatchObject({ type: 'gyo:backbutton', cancelable: true });
+      // The page cannot see the history of the WebView: the shell tells it.
+      expect(heard.map((event) => [event.type, event.cancelable, event.detail])).toEqual([
+        ['gyo:backbutton', true, { canGoBack: true }],
+        ['gyo:backbutton', true, { canGoBack: false }],
+      ]);
       page.removeEventListener('gyo:backbutton', listen);
+    });
+
+    it('should not go back in the page by itself', () => {
+      // What Back does in the page is the page's to decide: it closes an overlay or goes
+      // back a page itself, told whether it can by the event. The shell only puts the app
+      // behind the one in front when the page leaves the press.
+      const shell = activity();
+      const handler = shell.match(/private val backHandler[\s\S]*?\n {4}}\n/)?.[0] ?? '';
+
+      expect(shell).not.toContain('webView.goBack()');
+      expect(shell.match(/webView\.canGoBack\(\)/g)).toHaveLength(1);
+      expect(handler).toContain('if (taken != "true") moveTaskToBack(true)');
     });
 
     it('should not be switched off once it has left the app', () => {
