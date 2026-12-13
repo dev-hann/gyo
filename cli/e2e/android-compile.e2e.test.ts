@@ -4,8 +4,8 @@ import { execCLI, exec, createTempDir, cleanupDir, itIfAndroidSdk, stripAnsi } f
 
 // The unit tests mock the file system and nothing else compiles Kotlin: this
 // is the only place where the generated Android project is built with every
-// official plugin in it. It found four compile errors in plugins that had
-// never been compiled.
+// official plugin in it, and where the JVM tests of the Android modules run.
+// It found four compile errors in plugins that had never been compiled.
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const PROJECT_NAME = 'e2e-android-app';
 const GRADLE_TIMEOUT_MS = 600_000;
@@ -80,9 +80,9 @@ describe('E2E Android: plugins as Gradle modules', () => {
   });
 
   itIfAndroidSdk()(
-    'should build the app with every official plugin in it',
+    'should build the app with every official plugin in it, and pass the JVM tests of the modules',
     async () => {
-      const result = await exec('./gradlew :app:assembleDebug --no-daemon --console=plain', {
+      const result = await exec('./gradlew :app:assembleDebug testDebugUnitTest --no-daemon --console=plain', {
         cwd: path.join(projectDir, 'android'),
         timeout: GRADLE_TIMEOUT_MS,
       });

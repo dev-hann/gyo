@@ -229,18 +229,21 @@ E2E tests validate the full CLI pipeline against real file system and build tool
 | Suite   | File                                  | Device Required | Description                                                                                                                                                             |
 | ------- | ------------------------------------- | :-------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Local   | `cli/e2e/local-pipeline.e2e.test.ts`  |       No        | `gyo create` → file structure validation → lib build → bridge integration → commands on the built bundle                                                                |
-| Android | `cli/e2e/android-compile.e2e.test.ts` |       No        | `gyo create` with every community plugin that brings an Android module → `gyo install` → `./gradlew :app:assembleDebug`                                                 |
+| Android | `cli/e2e/android-compile.e2e.test.ts` |       No        | `gyo create` with every community plugin that brings an Android module → `gyo install` → `./gradlew :app:assembleDebug testDebugUnitTest`                                                 |
 | Device  | `cli/e2e/device-pipeline.e2e.test.ts` |       Yes       | Android APK build/install/run, iOS xtool build/install                                                                                                                  |
 | Device  | `cli/e2e/device-media.e2e.test.ts`    |       Yes       | `@gyo-community/media` on Android 10 and later: a saved image in MediaStore, a network failure, the share sheet for a text and an image, five saves of one name at once |
 | Device  | `cli/e2e/device-update.e2e.test.ts`   |       Yes       | `@gyo-community/device-info`, `http` and `app-launcher` on Android 8 and later: the installed app, the app's own APK downloaded into the cache with its progress reaching the page, a cancelled download, a 404, the install permission, the system's installer |
+| Device  | `cli/e2e/device-audio.e2e.test.ts`    | Yes | `@gyo-community/audio`: an audio loaded and played by the app's player with its state told to the page, playing behind the launcher and with the screen off, paused and played by the media keys of the system, sought, stopped, and an audio the server does not have |
 
-The Android suite needs the SDK platform the template compiles against and Java; it is skipped without them. It is the only test that compiles Kotlin, so it is where a plugin that does not build shows.
+The Android suite needs the SDK platform the template compiles against and Java; it is skipped without them. It is the only test that compiles Kotlin, so it is where a plugin that does not build shows, and the only one that runs the JVM tests of the Android modules, under `src/test/` of a module.
 
-The media and the update suites are the only ones that run a plugin's native side on a device. Both need an emulator or a phone, and their pages and files come from a server of the test, so they need no internet.
+The media, the update and the audio suites are the only ones that run a plugin's native side on a device. All need an emulator or a phone, and their pages and files come from a server of the test, so they need no internet.
 
 The media suite needs Android 10 or later, where saving takes no permission.
 
 The update suite needs Android 8 or later, where installing an APK is a permission: the installed app, the app's own APK downloaded with the progress events reaching the page, a cancelled download that keeps no file, a 404, the install permission before and after it is allowed, the settings where it is given, and the system's installer handed the APK. Its two steps that show a screen of the system, the install settings and the package installer, are skipped on an image made for tests only (ATD), which has neither.
+
+The audio suite puts the app behind the launcher and turns the screen off for longer than the minute Android takes to freeze an app it counts as cached, so it takes about two minutes. It presses pause and play the way the media controls of the system do.
 
 ### Skip Handling
 
