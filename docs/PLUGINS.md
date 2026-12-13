@@ -390,6 +390,125 @@ interface InstallApkParams {
 | Manifest | The module declares a `<queries>` element for the apps with a launcher icon, which makes them visible on Android 11 and later, and a `FileProvider` (`gyo.plugins.app_launcher.ApkFileProvider`, authority `${applicationId}.gyo.app_launcher`) that hands out `apk_install/` in the cache and nothing else; the build merges both into the app's manifest |
 | Dependencies | The module brings `androidx.core:core-ktx:1.17.0`, for the provider |
 
+## @gyo-community/audio
+
+Audio played by the app's own player, so that it goes on in the background and follows the media controls of the system (Android).
+
+### Exports
+
+| Export | Kind | Role |
+|--------|------|------|
+| `AudioPlayer` | class | Loads an audio, plays it, and tells the page what becomes of it |
+| `AudioLoadRequest` | interface | What `load()` takes: the address, and what the notification shows |
+| `AudioState` | interface | The playback as native has it: the status, the reason, the position, the length |
+| `AudioStatus` | type alias | The six statuses |
+| `AudioReason` | type alias | Why the status is what it is |
+
+```typescript
+class AudioPlayer {
+  constructor()
+  load(request: AudioLoadRequest): Promise<AudioState>
+  play(): Promise<void>
+  pause(): Promise<void>
+  seek(positionMs: number): Promise<void>
+  stop(): Promise<void>
+  getState(): Promise<AudioState>
+  listen(callback: (state: AudioState) => void): Unsubscribe
+  isAvailable(): boolean
+  destroy(): void
+}
+
+interface AudioLoadRequest {
+  url: string
+  title?: string
+  artist?: string
+  artworkUrl?: string
+}
+
+interface AudioState {
+  status: AudioStatus
+  reason: AudioReason
+  positionMs: number
+  // -1 while native does not know
+  durationMs: number
+  // Empty while nothing is loaded
+  url: string
+  // With the status `error` only: what the player said
+  error?: string
+}
+
+type AudioStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
+type AudioReason = 'load' | 'buffer' | 'play' | 'pause' | 'end' | 'error' | 'stop'
+```
+
+| Member | Behaviour |
+|--------|-----------|
+| `load` | Replaces the audio loaded before. Resolves with the state once the audio can play, paused at its start: nothing plays until `play()` is asked. Rejects when the audio cannot be loaded, with what the player said of it, and for a load that the next one replaces |
+| `play` | Resolves once the player wants to play, which is before the audio is there when it has to be fetched: the status `playing` tells when it sounds. After the end, from the start. Rejects with nothing loaded |
+| `pause` | Resolves once the player no longer wants to play. The position is kept |
+| `seek` | Resolves once the player was told; the events that follow tell where it plays on. Rejects with nothing loaded, and for a `positionMs` below 0 |
+| `stop` | Ends the playback and unloads the audio; the notification goes with it. Resolves once the player is empty |
+| `getState` | The state as it is now, for a page that was told nothing: one loaded while the audio played |
+| `listen` | Called with the state of each event the handler publishes; returns what removes the listener. A listener that throws does not hold up the others |
+| `destroy` | Rejects the calls native has not answered and stops listening. What plays goes on playing |
+| No native side | Every call rejects: in a plain browser, and in a shell without the handler |
+
+| Status | When |
+|--------|------|
+| `idle` | Nothing is loaded |
+| `loading` | The audio is not ready: its first bytes are on the way, or the player is at a position it has to fetch |
+| `playing` | It sounds |
+| `paused` | Ready to play from where it is |
+| `ended` | Played to the end |
+| `error` | The audio could not be loaded, or failed while it played. `error` says what the player said |
+
+| Reason | The status came |
+|--------|-----------------|
+| `load` | To `loading`, to be paused once ready; or out of such a loading, to `paused`: the audio arrived |
+| `buffer` | To `loading`, to play on once ready |
+| `play` | To `playing` |
+| `pause` | To `paused`, from playing |
+| `end` | To `ended` |
+| `error` | To `error` |
+| `stop` | To `idle` |
+
+While a WebView serves the bridge, the handler publishes the event `{ type: "state", status, reason, positionMs, durationMs, url }` whenever the status changes, and at most every 250 ms in between while the player wants to play. A WebView that starts serving the bridge is told the state at once. What the controls of the system did reaches the page the same way as what the page asked: the player is the one that knows, whatever hand gave the order.
+
+Between two seeks the position told never goes back: while the audio plays it is read off the clock and once paused off the audio, which is a little behind, and a pause keeps the position the page was last told.
+
+### Native Handler
+
+**Android**: `gyo.plugins.audio.AudioBridge`, behind the bridge `audio`.
+
+| Class | Method | Input | Output |
+|-------|--------|-------|--------|
+| `AudioPlayer` | `load` | `AudioLoadRequest` | `AudioState` |
+| `AudioPlayer` | `play` | — | `null` |
+| `AudioPlayer` | `pause` | — | `null` |
+| `AudioPlayer` | `seek` | `{ positionMs }` | `null` |
+| `AudioPlayer` | `stop` | — | `null` |
+| `AudioPlayer` | `get_state` | — | `AudioState` |
+
+Any other method throws, so the call rejects.
+
+| Rule | Value |
+|------|-------|
+| Player | A Media3 `ExoPlayer` in `gyo.plugins.audio.PlaybackService`, a `MediaSessionService`: the service is in the foreground while the audio plays, with the media notification |
+| Audio focus | Taken as media: other audio pauses for it; it pauses for a call, and goes on after it |
+| Headphones taken out | The audio pauses |
+| `get_state` | `idle`, without the service being started, when nothing was ever loaded |
+
+### Setup
+
+| Item | Value |
+|------|------|
+| Permissions | None to ask. The module declares `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and `WAKE_LOCK`, which are granted when the app is installed |
+| Service | `PlaybackService`, declared by the module's manifest with `foregroundServiceType="mediaPlayback"`; merged into the app's |
+| Notification permission | Not needed from Android 13 on: the notification of a media session is exempt |
+| Dependencies | The module brings `androidx.media3:media3-exoplayer:1.11.1`, `androidx.media3:media3-session:1.11.1` and `androidx.core:core-ktx:1.17.0` |
+
+> See `plugins/audio/src/AudioPlayer.ts` and `plugins/audio/android/` for the definitions.
+
 ## @gyo-community/communication
 
 Contacts search, SMS send and read, calls and the call log (Android). The three classes post to the one `communication` bridge; each creates its own `Bridge`.

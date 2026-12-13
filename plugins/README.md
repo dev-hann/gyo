@@ -8,6 +8,7 @@ The community plugins of Gyo: every add-on feature, published under `@gyo-commun
 |---------|---------|-------------|
 | [@gyo-community/accessibility](./accessibility/README.md) | 0.2.0 | The accessibility service, and reading, finding and acting on the screen (Android) |
 | [@gyo-community/app-launcher](./app-launcher/README.md) | 0.2.0 | App launching, URL opening and APK installation via PackageManager (Android) |
+| [@gyo-community/audio](./audio/README.md) | 0.1.0 | Audio played by the app's own player, which goes on in the background and follows the media controls of the system (Android) |
 | [@gyo-community/communication](./communication/README.md) | 0.2.0 | Contacts search, SMS send and read, calls and call log (Android) |
 | [@gyo-community/device-info](./device-info/README.md) | 0.2.0 | Device metadata and the installed app's version (Android) |
 | [@gyo-community/http](./http/README.md) | 0.2.0 | GET requests, and downloads into the app's cache, that run outside the WebView, with the caller's headers (Android) |

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `@gyo-community/audio` 0.1.0: `AudioPlayer` plays audio through a Media3 `ExoPlayer` in a `MediaSessionService`,
+  so that it goes on behind another app and with the screen off and follows the media controls of the system. The page
+  gives the orders (`load`, `play`, `pause`, `seek`, `stop`) and is told the state on every change and at most every
+  250 ms while the audio plays, for what it asked and for what the controls of the system did
 ### Changed
 
 - Android: the page decides Back, and the shell hands the press on. Back closes full-screen video, then dispatches a cancelable `gyo:backbutton` event on `window` whose `detail.canGoBack` is the WebView's own answer about its history, and waits: a press the page takes with `preventDefault()` does nothing else, and a press it leaves puts the app behind the one in front. The shell no longer goes to the previous page by itself — a page goes back a page itself with `history.back()`, told whether it can by the event — so a page that does not listen for `gyo:backbutton` is put behind the one in front on every press, wherever it is. The event was a plain `Event` before; a listener that only calls `preventDefault()` needs no change

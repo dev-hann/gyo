@@ -12,7 +12,8 @@
     "plugins/notifications",
     "plugins/http",
     "plugins/media",
-    "plugins/accessibility"
+    "plugins/accessibility",
+    "plugins/audio"
   ],
   "scripts": {
     "pretypecheck": "npm run build:bridge",

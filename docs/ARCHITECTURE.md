@@ -28,6 +28,7 @@ gyo/
 ├── plugins/                   # Community plugins, @gyo-community/<name>
 │   ├── accessibility/
 │   ├── app-launcher/
+│   ├── audio/
 │   ├── communication/
 │   ├── device-info/
 │   ├── http/
