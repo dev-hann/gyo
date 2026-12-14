@@ -11,6 +11,9 @@
 - E2E: `cli/e2e/device-audio.e2e.test.ts` runs it on a device: loaded, played, playing behind the launcher and with
   the screen off for longer than Android takes to freeze a cached app, paused and played by the media keys, sought,
   stopped, and an audio the server does not have. The Android compile suite now runs the JVM tests of the modules too
+- `@gyo-community/system-bars` 0.1.0: `SystemBars.setColors()` paints the status bar and the navigation bar in the colors
+  of the page, with icons that read on them — dark on a light color and light on a dark one. Until Android 14 the window
+  paints the bars; from Android 15 on they are transparent, and the window behind them is painted in the two colors
 
 ### Changed
 

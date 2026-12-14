@@ -14,6 +14,7 @@ The community plugins of Gyo: every add-on feature, published under `@gyo-commun
 | [@gyo-community/http](./http/README.md) | 0.2.0 | GET requests, and downloads into the app's cache, that run outside the WebView, with the caller's headers (Android) |
 | [@gyo-community/media](./media/README.md) | 0.1.0 | Saving images and videos to the device, and sharing media and text with other apps (Android) |
 | [@gyo-community/notifications](./notifications/README.md) | 0.2.0 | The notification listener service, and the active notifications (Android) |
+| [@gyo-community/system-bars](./system-bars/README.md) | 0.1.0 | The status bar and the navigation bar in the colors of the page, with icons that read on them (Android) |
 
 ## Naming Convention
 

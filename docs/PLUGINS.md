@@ -1045,6 +1045,57 @@ interface ListResult {
 | Service | `GyoNotificationListenerService`, declared by the module's manifest. The user grants the app notification access under Settings, Notifications; `NotificationListener.openSettings()` opens that screen |
 | Until access is granted | `is_enabled` answers `{ enabled: false }`; `get_notifications` and `list` an empty result |
 
+## @gyo-community/system-bars
+
+The status bar and the navigation bar in the colors of the page, with icons that read on them (Android).
+
+### Exports
+
+| Export | Kind | Role |
+|--------|------|------|
+| `SystemBars` | class | Paints the system bars in the colors the page gives |
+| `SystemBarsColors` | interface | What `setColors()` takes: the color of each bar |
+
+```typescript
+class SystemBars {
+  constructor()
+  setColors(colors: SystemBarsColors): Promise<boolean>
+  isAvailable(): boolean
+  destroy(): void
+}
+
+interface SystemBarsColors {
+  // "#rgb", "#rrggbb" or "#rrggbbaa"; a bar that is left out stays as it is
+  statusBar?: string
+  navigationBar?: string
+}
+```
+
+| Member | Behaviour |
+|--------|-----------|
+| `setColors` | Resolves `true` once the bars are painted. Resolves `false` when the shell gave the handler no window to paint in, and when a color is none of the three forms. Rejects with no color at all, and with no native side |
+| The icons of a bar | Dark on a light color and light on a dark one: dark where the luminance of the color, as WCAG defines it, is above 0.18 |
+| Until Android 14 | The window paints the bars with the colors |
+| From Android 15 on | The bars are transparent; the window behind them is painted with `statusBar` above and at the sides, and with `navigationBar` below |
+
+### Native Handler
+
+**Android**: `gyo.plugins.system_bars.SystemBarsBridge`, behind the bridge `system_bars`.
+
+| Class | Method | Input | Output |
+|-------|--------|-------|--------|
+| `SystemBars` | `set_colors` | `SystemBarsColors` | `boolean` |
+
+### Setup
+
+| Item | Value |
+|------|-------|
+| Permissions | None |
+| Services | None; the module's manifest is empty |
+| Dependencies | The module brings `androidx.core:core-ktx:1.17.0`, for the insets controller |
+
+> See `plugins/system-bars/src/SystemBars.ts` and `plugins/system-bars/android/` for the definitions.
+
 ## Plugin Development Conventions
 
 The framework is what the shell cannot run without, `cli` and `bridge`, under `@gyo-framework/`. Every add-on feature is a community plugin under `@gyo-community/`.

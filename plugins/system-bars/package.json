@@ -1,0 +1,76 @@
+{
+  "name": "@gyo-community/system-bars",
+  "version": "0.1.0",
+  "description": "Gyo plugin for painting the status bar and the navigation bar in the colors of the page",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "android/src/main",
+    "android/build.gradle.kts",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "watch": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run build && npm run typecheck",
+    "clean": "rm -rf dist android/build"
+  },
+  "keywords": [
+    "gyo",
+    "system-bars",
+    "status-bar",
+    "android",
+    "bridge",
+    "plugin"
+  ],
+  "author": "Gyo Framework",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dev-hann/gyo.git",
+    "directory": "plugins/system-bars"
+  },
+  "bugs": {
+    "url": "https://github.com/dev-hann/gyo/issues"
+  },
+  "homepage": "https://github.com/dev-hann/gyo#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "gyo": {
+    "bridgeName": "system_bars",
+    "android": {
+      "handlerClass": "gyo.plugins.system_bars.SystemBarsBridge"
+    }
+  },
+  "peerDependencies": {
+    "@gyo-framework/bridge": "^0.2.0"
+  },
+  "devDependencies": {
+    "@gyo-framework/bridge": "^0.2.0",
+    "@types/jest": "^30.0.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "tsup": "^9.0.0"
+  }
+}

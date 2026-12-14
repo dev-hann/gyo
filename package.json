@@ -13,7 +13,8 @@
     "plugins/http",
     "plugins/media",
     "plugins/accessibility",
-    "plugins/audio"
+    "plugins/audio",
+    "plugins/system-bars"
   ],
   "scripts": {
     "pretypecheck": "npm run build:bridge",
