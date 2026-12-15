@@ -131,6 +131,24 @@ const PAGE = `<!doctype html>
   const still = await player.getState();
   say('paused', { afterSeek, paused, still, statuses: statuses(mark) });
 
+  // Twice as fast, as the player itself says, and then as it was again.
+  await player.setSpeed(2);
+  await sleep(600);
+  const fast = await player.getState();
+  await player.setSpeed(1);
+  await sleep(600);
+  say('speed', { fast, slow: await player.getState() });
+
+  // The sleep timer pauses the audio after its time, and the state says that the timer did it.
+  mark = states.length;
+  await player.play();
+  await sleep(1000);
+  await player.sleepAfter(2000);
+  // Told at once, with what is left of the timer.
+  const timing = states.slice(mark).find((state) => state.sleepMs > 0);
+  const slept = await waitFor('paused', mark);
+  say('slept', { timing, slept, statuses: statuses(mark) });
+
   mark = states.length;
   await player.stop();
   // Nothing left to stop: an answer all the same.
@@ -188,7 +206,6 @@ function tone(seconds: number): Buffer {
   return wav;
 }
 
-
 let tempDir: string;
 let projectDir: string;
 let server: http.Server;
@@ -223,7 +240,8 @@ function serve(directory: string, port: number): Promise<void> {
     if (url.pathname === '/tone.wav') {
       const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
       const from = range ? Number(range[1]) : 0;
-      const to = range && range[2] ? Math.min(Number(range[2]), audio.length - 1) : audio.length - 1;
+      const to =
+        range && range[2] ? Math.min(Number(range[2]), audio.length - 1) : audio.length - 1;
       response.writeHead(range ? 206 : 200, {
         'Content-Type': 'audio/wav',
         'Content-Length': to - from + 1,
@@ -438,7 +456,9 @@ describe('E2E Device: audio that goes on in the background', () => {
       expect(installed.exitCode).toBe(0);
 
       await exec(`adb -s ${device} logcat -c`);
-      const started = await exec(`adb -s ${device} shell am start -n ${PACKAGE_NAME}/.MainActivity`);
+      const started = await exec(
+        `adb -s ${device} shell am start -n ${PACKAGE_NAME}/.MainActivity`
+      );
       expect(started.exitCode).toBe(0);
 
       expect(await pageResult('available')).toEqual({ available: true });
@@ -457,6 +477,8 @@ describe('E2E Device: audio that goes on in the background', () => {
         positionMs: 0,
         durationMs: -1,
         url: '',
+        speed: 1,
+        sleepMs: 0,
       });
       stepPassed = true;
     },
@@ -479,6 +501,8 @@ describe('E2E Device: audio that goes on in the background', () => {
         positionMs: 0,
         durationMs: TONE_SECONDS * 1000,
         url: expect.stringMatching(/^http:\/\/10\.0\.2\.2:\d+\/tone\.wav$/),
+        speed: 1,
+        sleepMs: 0,
       });
       expect(loaded.statuses[0]).toBe('loading');
       expect(loaded.statuses.at(-1)).toBe('paused');
@@ -591,6 +615,8 @@ describe('E2E Device: audio that goes on in the background', () => {
         positionMs: 0,
         durationMs: SHORT_SECONDS * 1000,
         url: expect.stringMatching(/^http:\/\/10\.0\.2\.2:\d+\/short\.wav$/),
+        speed: 1,
+        sleepMs: 0,
       });
       expect(swapped.statuses).toContain('loading');
       expect(swapped.statuses.at(-1)).toBe('paused');
@@ -625,6 +651,43 @@ describe('E2E Device: audio that goes on in the background', () => {
   );
 
   itIfDevice(
+    'should play at the speed the page asks for',
+    async () => {
+      needsEarlierSteps();
+      const speed = (await pageResult('speed')) as {
+        fast: { speed: number; status: string };
+        slow: { speed: number; status: string };
+      };
+
+      expect(speed.fast.speed).toBe(2);
+      expect(speed.slow.speed).toBe(1);
+      stepPassed = true;
+    },
+    180_000
+  );
+
+  itIfDevice(
+    'should pause by the sleep timer, telling the page that the timer did it',
+    async () => {
+      needsEarlierSteps();
+      const sleep = (await pageResult('slept')) as {
+        timing?: { status: string; sleepMs: number };
+        slept: { status: string; reason: string; sleepMs: number };
+        statuses: string[];
+      };
+
+      // Told with the timer set, and then paused by it, with nothing left of the timer.
+      expect(sleep.timing).toMatchObject({ status: 'playing' });
+      expect(sleep.timing?.sleepMs).toBeGreaterThan(1500);
+      expect(sleep.timing?.sleepMs).toBeLessThanOrEqual(2000);
+      expect(sleep.slept).toMatchObject({ status: 'paused', reason: 'sleep', sleepMs: 0 });
+      expect(sleep.statuses.filter((status) => status === 'paused')).toHaveLength(1);
+      stepPassed = true;
+    },
+    180_000
+  );
+
+  itIfDevice(
     'should stop and unload, leaving the foreground',
     async () => {
       needsEarlierSteps();
@@ -639,6 +702,8 @@ describe('E2E Device: audio that goes on in the background', () => {
         positionMs: 0,
         durationMs: -1,
         url: '',
+        speed: 1,
+        sleepMs: 0,
       });
       expect(stopped.statuses.at(-1)).toBe('idle');
       // Nothing plays and nothing is loaded: the notification is gone and the service is no longer in the foreground.

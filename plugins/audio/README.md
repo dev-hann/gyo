@@ -39,5 +39,7 @@ await player.stop();
 | `stop()` | Ends the playback and unloads the audio: the notification goes with it |
 | `listen(callback)` | The state on every change, and the position while the audio plays |
 | `getState()` | The state as native has it now |
+| `setSpeed(speed)` | Plays at that speed, 0.5 to 3; kept for what is loaded afterwards |
+| `sleepAfter(ms?)` | Pauses once `ms` have gone by, told with the reason `sleep`; without `ms`, takes the timer away |
 
 The state reaches the page as an event the native handler publishes: whenever the status changes, and at most every 250 ms in between while the audio plays. Pause pressed on the lock screen is told the same way as pause pressed in the page.

@@ -3,8 +3,9 @@ import { AudioPlayer } from '../AudioPlayer';
 import type { AudioState } from '../types';
 
 interface AudioMessage extends BridgeRequest {
-  methodName: 'load' | 'play' | 'pause' | 'seek' | 'stop' | 'get_state';
-  data?: { url?: string; title?: string; positionMs?: number };
+  methodName:
+    'load' | 'play' | 'pause' | 'seek' | 'stop' | 'get_state' | 'set_speed' | 'sleep_after';
+  data?: { url?: string; title?: string; positionMs?: number; speed?: number; ms?: number };
 }
 
 /** What was posted to the native side, once the bridge has had a turn to send it. */
@@ -26,6 +27,8 @@ const ready: AudioState = {
   positionMs: 0,
   durationMs: 940_000,
   url,
+  speed: 1,
+  sleepMs: 0,
 };
 
 describe('AudioPlayer', () => {
@@ -278,6 +281,54 @@ describe('AudioPlayer', () => {
       window.gyoBridge?.publish('audio', { type: 'state', ...ready });
 
       expect(listener).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setSpeed', () => {
+    it('should post the speed asked for', async () => {
+      const pending = player.setSpeed(1.5);
+      pending.catch(() => undefined);
+
+      const [message] = await posted(postMessage);
+
+      expect(message.methodName).toBe('set_speed');
+      expect(message.data).toEqual({ speed: 1.5 });
+    });
+
+    it('should post nothing for a speed the audio cannot play at', async () => {
+      await expect(player.setSpeed(0)).rejects.toThrow(RangeError);
+      await expect(player.setSpeed(4)).rejects.toThrow(RangeError);
+      await expect(player.setSpeed(Number.NaN)).rejects.toThrow(RangeError);
+
+      expect(postMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sleepAfter', () => {
+    it('should post the timer asked for', async () => {
+      const pending = player.sleepAfter(90_000);
+      pending.catch(() => undefined);
+
+      const [message] = await posted(postMessage);
+
+      expect(message.methodName).toBe('sleep_after');
+      expect(message.data).toEqual({ ms: 90_000 });
+    });
+
+    it('should take the timer away when asked without a time', async () => {
+      const pending = player.sleepAfter();
+      pending.catch(() => undefined);
+
+      const [message] = await posted(postMessage);
+
+      expect(message.methodName).toBe('sleep_after');
+      expect(message.data).toBeUndefined();
+    });
+
+    it('should post nothing for a time that cannot go by', async () => {
+      await expect(player.sleepAfter(-1)).rejects.toThrow(RangeError);
+
+      expect(postMessage).not.toHaveBeenCalled();
     });
   });
 });

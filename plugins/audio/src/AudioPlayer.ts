@@ -5,6 +5,8 @@ import type { AudioLoadRequest, AudioState } from './types';
 const BRIDGE_NAME = 'audio';
 // A stream is prepared once its first seconds arrived: longer than a call, shorter than a file.
 const TIMEOUT_MS = 60_000;
+const MIN_SPEED = 0.5;
+const MAX_SPEED = 3;
 
 /** What native publishes whenever the playback changes and, at most every 250 ms, while it plays. */
 interface AudioEvent extends AudioState {
@@ -50,9 +52,32 @@ export class AudioPlayer {
     return this.bridge.invoke('seek', { positionMs });
   }
 
-  /** Ends the playback and unloads the audio: the notification goes with it. */
+  /** Ends the playback and unloads the audio: the notification goes with it, and the sleep timer with it. */
   stop(): Promise<void> {
     return this.bridge.invoke('stop');
+  }
+
+  /**
+   * Plays the audio at `speed`, 0.5 to 3: 1 as it was recorded. Kept for what
+   * is loaded afterwards. Rejects outside that range, and with nothing loaded.
+   */
+  setSpeed(speed: number): Promise<void> {
+    if (!Number.isFinite(speed) || speed < MIN_SPEED || speed > MAX_SPEED) {
+      return Promise.reject(new RangeError(`speed must be between ${MIN_SPEED} and ${MAX_SPEED}`));
+    }
+    return this.bridge.invoke('set_speed', { speed });
+  }
+
+  /**
+   * Pauses the audio once `ms` have gone by, and says so with the reason
+   * `sleep`; one pause, after which playing on is the page's to ask. Asked
+   * without `ms`, the timer is taken away. Rejects for a negative `ms`.
+   */
+  sleepAfter(ms?: number): Promise<void> {
+    if (ms !== undefined && (!Number.isFinite(ms) || ms < 0)) {
+      return Promise.reject(new RangeError('ms must be 0 or more'));
+    }
+    return this.bridge.invoke('sleep_after', ms === undefined ? undefined : { ms });
   }
 
   /** The state as native has it now, for a page that was not told: one that was just loaded while the audio played. */

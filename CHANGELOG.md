@@ -4,6 +4,9 @@
 
 ### Added
 
+- `@gyo-community/audio` 0.2.0: `AudioPlayer.setSpeed(speed)` plays at half to three times the speed, kept for what is loaded
+  afterwards, and `AudioPlayer.sleepAfter(ms?)` pauses once the time has gone by, told with the reason `sleep`. The state
+  carries `speed` and `sleepMs`. E2E: the audio suite plays at the speed the page asks for and is paused by the timer
 - `@gyo-community/audio` 0.1.0: `AudioPlayer` plays audio through a Media3 `ExoPlayer` in a `MediaSessionService`,
   so that it goes on behind another app and with the screen off and follows the media controls of the system. The page
   gives the orders (`load`, `play`, `pause`, `seek`, `stop`) and is told the state on every change and at most every

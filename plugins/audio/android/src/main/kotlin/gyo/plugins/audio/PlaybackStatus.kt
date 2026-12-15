@@ -66,3 +66,19 @@ internal object PlaybackStatus {
 
     private const val MAX_CAUSES = 4
 }
+
+/**
+ * How fast the audio plays, as the page asks for it: from half to three
+ * times, and never nothing. Apart from the constants of the player, nothing
+ * of Android is here, so that the JVM tests cover it all.
+ */
+internal object PlaybackSpeed {
+    const val MIN = 0.5
+    const val MAX = 3.0
+
+    /** The speed the player is given for `value`, or null for what is not a speed it can play at. */
+    fun of(value: Double): Float? {
+        if (value.isNaN() || value < MIN || value > MAX) return null
+        return value.toFloat()
+    }
+}

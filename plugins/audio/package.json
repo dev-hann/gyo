@@ -1,6 +1,6 @@
 {
   "name": "@gyo-community/audio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Gyo plugin that plays audio natively, so that it goes on in the background and follows the system's media controls",
   "type": "module",
   "main": "dist/index.js",

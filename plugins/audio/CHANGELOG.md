@@ -1,4 +1,14 @@
-# Changelog
+# @gyo-community/audio
+
+## 0.2.0 - 2026-12-15
+
+### Added
+
+- `AudioPlayer.setSpeed(speed)`: the audio at half to three times its speed, kept for what is loaded afterwards; the state
+  carries it as `speed`
+- `AudioPlayer.sleepAfter(ms?)`: a sleep timer that pauses the audio once `ms` have gone by, told with the reason `sleep`;
+  asked without `ms`, it takes the timer away, as `stop()` does. The state carries what is left as `sleepMs`
+
 
 ## [0.1.0] - 2026-12-13
 

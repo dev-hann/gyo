@@ -2,6 +2,7 @@ package gyo.plugins.audio
 
 import androidx.media3.common.Player
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlaybackStatusTest {
@@ -88,5 +89,22 @@ class PlaybackStatusTest {
         first.initCause(second)
 
         assertEquals("Source error", PlaybackStatus.describe(first))
+    }
+
+    @Test
+    fun aSpeedIsReadBetweenHalfAndThreeTimes() {
+        assertEquals(1f, PlaybackSpeed.of(1.0))
+        assertEquals(1.5f, PlaybackSpeed.of(1.5))
+        assertEquals(0.5f, PlaybackSpeed.of(0.5))
+        assertEquals(3f, PlaybackSpeed.of(3.0))
+    }
+
+    @Test
+    fun anythingElseIsNoSpeed() {
+        assertNull(PlaybackSpeed.of(0.0))
+        assertNull(PlaybackSpeed.of(0.49))
+        assertNull(PlaybackSpeed.of(3.01))
+        assertNull(PlaybackSpeed.of(-1.0))
+        assertNull(PlaybackSpeed.of(Double.NaN))
     }
 }

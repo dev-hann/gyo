@@ -11,8 +11,8 @@ export type AudioStatus =
   /** The audio could not be loaded, or failed while it played. `error` says why. */
   | 'error';
 
-/** What changed the status. `load` and `buffer` are the two ways to `loading`: the first will be paused once ready, the second will play. */
-export type AudioReason = 'load' | 'buffer' | 'play' | 'pause' | 'end' | 'error' | 'stop';
+/** What changed the status. `load` and `buffer` are the two ways to `loading`: the first will be paused once ready, the second will play. `sleep` is a pause by the sleep timer. */
+export type AudioReason = 'load' | 'buffer' | 'play' | 'pause' | 'sleep' | 'end' | 'error' | 'stop';
 
 export interface AudioLoadRequest {
   /** Where the audio is: an `http` or `https` address. */
@@ -34,6 +34,10 @@ export interface AudioState {
   durationMs: number;
   /** The address of the audio loaded, or an empty string while nothing is. */
   url: string;
+  /** How fast the audio plays: 1 as it was recorded, else what `setSpeed()` asked for. Kept for what is loaded afterwards. */
+  speed: number;
+  /** What is left of the sleep timer in milliseconds; 0 while none is set. */
+  sleepMs: number;
   /** Why it failed, with `status` `error` only. */
   error?: string;
 }

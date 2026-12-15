@@ -413,6 +413,8 @@ class AudioPlayer {
   seek(positionMs: number): Promise<void>
   stop(): Promise<void>
   getState(): Promise<AudioState>
+  setSpeed(speed: number): Promise<void>
+  sleepAfter(ms?: number): Promise<void>
   listen(callback: (state: AudioState) => void): Unsubscribe
   isAvailable(): boolean
   destroy(): void
@@ -435,10 +437,14 @@ interface AudioState {
   url: string
   // With the status `error` only: what the player said
   error?: string
+  // 1 as the audio was recorded; what `setSpeed()` asked for, kept for what is loaded afterwards
+  speed: number
+  // What is left of the sleep timer; 0 while none is set
+  sleepMs: number
 }
 
 type AudioStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
-type AudioReason = 'load' | 'buffer' | 'play' | 'pause' | 'end' | 'error' | 'stop'
+type AudioReason = 'load' | 'buffer' | 'play' | 'pause' | 'sleep' | 'end' | 'error' | 'stop'
 ```
 
 | Member | Behaviour |
@@ -451,6 +457,8 @@ type AudioReason = 'load' | 'buffer' | 'play' | 'pause' | 'end' | 'error' | 'sto
 | `getState` | The state as it is now, for a page that was told nothing: one loaded while the audio played |
 | `listen` | Called with the state of each event the handler publishes; returns what removes the listener. A listener that throws does not hold up the others |
 | `destroy` | Rejects the calls native has not answered and stops listening. What plays goes on playing |
+| `setSpeed` | Plays at `speed`, 0.5 to 3. Resolves once the player does. Rejects outside that range, and with nothing loaded |
+| `sleepAfter` | Pauses once `ms` have gone by, told with the reason `sleep`: one pause, after which playing on is the page's to ask. Asked without `ms`, the timer is taken away. Resolves once the timer is set or taken, the state told at once with what is left of it. Rejects for a negative `ms`. `stop` takes the timer away with the audio |
 | No native side | Every call rejects: in a plain browser, and in a shell without the handler |
 
 | Status | When |
@@ -468,6 +476,7 @@ type AudioReason = 'load' | 'buffer' | 'play' | 'pause' | 'end' | 'error' | 'sto
 | `buffer` | To `loading`, to play on once ready |
 | `play` | To `playing` |
 | `pause` | To `paused`, from playing |
+| `sleep` | To `paused`, by the sleep timer |
 | `end` | To `ended` |
 | `error` | To `error` |
 | `stop` | To `idle` |
@@ -488,6 +497,8 @@ Between two seeks the position told never goes back: while the audio plays it is
 | `AudioPlayer` | `seek` | `{ positionMs }` | `null` |
 | `AudioPlayer` | `stop` | — | `null` |
 | `AudioPlayer` | `get_state` | — | `AudioState` |
+| `AudioPlayer` | `set_speed` | `{ speed }` | `null` |
+| `AudioPlayer` | `sleep_after` | `{ ms }`, or nothing | `null` |
 
 Any other method throws, so the call rejects.
 
@@ -497,6 +508,8 @@ Any other method throws, so the call rejects.
 | Audio focus | Taken as media: other audio pauses for it; it pauses for a call, and goes on after it |
 | Headphones taken out | The audio pauses |
 | `get_state` | `idle`, without the service being started, when nothing was ever loaded |
+| `set_speed` | The speed of the player, kept for what is loaded afterwards; the state carries it as `speed` |
+| `sleep_after` | A timer on the clock of the device; the state carries what is left of it as `sleepMs`. When it fires the audio is paused and the page is told with the reason `sleep`; paused already, the page is told all the same |
 
 ### Setup
 
