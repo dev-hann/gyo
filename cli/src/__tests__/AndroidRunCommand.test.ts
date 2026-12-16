@@ -36,7 +36,7 @@ import { executeCommand, requireTool } from '../utils/exec';
 import { EMOJI, logger } from '../utils/logger';
 import { WebServerService } from '../services/web-server.service';
 import { silenceLogger } from './helpers/logger';
-import { writePluginFixture } from './helpers/plugin';
+import { withLiteralVersion, writePluginFixture } from './helpers/plugin';
 import { fakeChildProcess, watchRun, type RunEffects } from './helpers/process';
 import type { FakeChildProcess } from './helpers/process';
 import { createTestProject } from './helpers/project';
@@ -201,7 +201,7 @@ describe('AndroidRunCommand', () => {
         expect(commandsRun()).toEqual([]);
       });
 
-      it('should write the version, version code and name of gyo.config.json into the Android project', async () => {
+      it('should write the display name of gyo.config.json into the Android project', async () => {
         await project.setConfig({
           version: '3.15.0',
           displayName: 'Demo App',
@@ -219,9 +219,24 @@ describe('AndroidRunCommand', () => {
 
         const pending = await runUntilLogs();
 
-        expect(gradleRead).toContain('versionCode = 73');
-        expect(gradleRead).toContain('versionName = "3.15.0"');
         expect(gradleRead).toContain('<string name="app_name">Demo App</string>');
+        expect(gradleRead).not.toContain('versionCode = 73');
+        await finish(pending);
+      });
+
+      it('should give a project made by gyo 0.4.0 the version lines of the template before Gradle runs', async () => {
+        const asCreated = withLiteralVersion(project.path);
+        let gradleRead = '';
+        mockedExec.mockImplementation(async (command, args) => {
+          if (command === './gradlew' && args?.[0] === 'assembleDebug') {
+            gradleRead = androidFile('app/build.gradle');
+          }
+          return execResult(true);
+        });
+
+        const pending = await runUntilLogs();
+
+        expect(gradleRead).toBe(asCreated);
         await finish(pending);
       });
 

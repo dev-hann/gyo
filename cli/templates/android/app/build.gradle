@@ -20,10 +20,16 @@ android {
         minSdk = 24
         targetSdk = 36
 
-        // versionCode and versionName follow gyo.config.json; `gyo build` and
-        // `gyo run` rewrite these two lines.
-        versionCode = 1
-        versionName = "1.0"
+        // The version is read from gyo.config.json, next to android/, at every
+        // build: `version` is versionName and `platforms.android.versionCode`
+        // is versionCode, 1 when it gives none. The file is read the way Gradle
+        // keeps track of what a build reads, so that the configuration cache
+        // notices a change to it.
+        def gyoConfigFile = rootProject.layout.projectDirectory.file("../gyo.config.json")
+        def gyoConfigText = providers.fileContents(gyoConfigFile).asText
+        def gyoConfig = new groovy.json.JsonSlurper().parseText(gyoConfigText.get())
+        versionCode = gyoConfig.platforms?.android?.versionCode ?: 1
+        versionName = gyoConfig.version
     }
 
     signingConfigs {

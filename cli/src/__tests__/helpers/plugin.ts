@@ -101,6 +101,47 @@ export function androidFilePath(projectPath: string, ...relativePath: string[]):
   return path.join(projectPath, 'android', ...relativePath);
 }
 
+/** Where `app/build.gradle` reads gyo.config.json: from the comment that says so to the last of its lines. */
+function versionLinesOf(template: string): string {
+  const first = template.indexOf('        // The version is read from gyo.config.json');
+  const last = template.indexOf('        versionName = gyoConfig.version');
+  if (first === -1 || last === -1) {
+    throw new Error('The template does not read gyo.config.json where this helper expects it.');
+  }
+  return template.slice(first, template.indexOf('\n', last));
+}
+
+/**
+ * Rewrites `app/build.gradle` the way gyo 0.4.0 and earlier left a project:
+ * the version as two literal lines, under the comment that went with them
+ * from 0.3.0 on, where the template reads gyo.config.json. Returns what the
+ * file held.
+ */
+export function withLiteralVersion(
+  projectPath: string,
+  code = 'versionCode = 40200',
+  name = 'versionName = "4.2.0"',
+  commented = true
+): string {
+  const file = androidFilePath(projectPath, 'app/build.gradle');
+  const template = fs.readFileSync(file, 'utf-8');
+  const lines = [
+    ...(commented
+      ? [
+          '// versionCode and versionName follow gyo.config.json; `gyo build` and',
+          '// `gyo run` rewrite these two lines.',
+        ]
+      : []),
+    code,
+    name,
+  ]
+    .map((line) => `        ${line}`)
+    .join('\n');
+
+  fs.writeFileSync(file, template.replace(versionLinesOf(template), lines));
+  return template;
+}
+
 export function registryRelativePath(): string {
   return path.join('app/src/main/java/gyo/plugins/bridge', 'PluginRegistry.kt');
 }

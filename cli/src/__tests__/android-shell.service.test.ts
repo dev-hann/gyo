@@ -13,7 +13,7 @@ import {
 import type { GyoConfig } from '../core/index';
 import { logger } from '../utils/logger';
 import { silenceLogger } from './helpers/logger';
-import { androidFilePath, writeAndroidShell } from './helpers/plugin';
+import { androidFilePath, withLiteralVersion, writeAndroidShell } from './helpers/plugin';
 
 /** What a machine that releases holds. Gradle resolves storeFile from android/app/. */
 const SIGNING_ENV = {
@@ -230,20 +230,17 @@ describe('toAndroidAppIdentity', () => {
       platforms: { android },
     };
 
+    // The version is not part of it: Gradle reads it from gyo.config.json itself.
     expect(toAndroidAppIdentity(config, '/proj')).toEqual({
-      versionName: '3.15.0',
-      versionCode: 73,
       displayName: '킥뉴스',
       iconPath: '/proj/assets/icon.png',
     });
   });
 
-  it('should leave the version code, the display name and the icon out when the config sets none', () => {
+  it('should leave the display name and the icon out when the config sets none', () => {
     const config: GyoConfig = { name: 'keek-news', version: '3.15.0', platforms: {} };
 
     expect(toAndroidAppIdentity(config, '/proj')).toStrictEqual({
-      versionName: '3.15.0',
-      versionCode: undefined,
       displayName: undefined,
       iconPath: undefined,
     });
@@ -299,69 +296,159 @@ describe('syncAndroidAppIdentity', () => {
   });
 
   describe('the version in build.gradle', () => {
-    it('should write the version into build.gradle', async () => {
+    /** What `gyo create` writes: the lines Gradle reads gyo.config.json with. */
+    const READS_CONFIG = [
+      '// The version is read from gyo.config.json, next to android/, at every',
+      '// build: `version` is versionName and `platforms.android.versionCode`',
+      '// is versionCode, 1 when it gives none. The file is read the way Gradle',
+      '// keeps track of what a build reads, so that the configuration cache',
+      '// notices a change to it.',
+      'def gyoConfigFile = rootProject.layout.projectDirectory.file("../gyo.config.json")',
+      'def gyoConfigText = providers.fileContents(gyoConfigFile).asText',
+      'def gyoConfig = new groovy.json.JsonSlurper().parseText(gyoConfigText.get())',
+      'versionCode = gyoConfig.platforms?.android?.versionCode ?: 1',
+      'versionName = gyoConfig.version',
+    ];
+
+    it('should be read from gyo.config.json by the template itself', () => {
+      const gradle = read(GRADLE);
+
+      for (const line of READS_CONFIG) {
+        expect(gradle).toContain(`        ${line}`);
+      }
+      // A version written into the file is one that a change to gyo.config.json leaves behind.
+      expect(gradle).not.toMatch(/^[ \t]*versionCode[ \t]*=?[ \t]*\d/m);
+      expect(gradle).not.toMatch(/^[ \t]*versionName[ \t]*=?[ \t]*"/m);
+      // Read through Gradle, not as a plain file: with the configuration cache on, that is
+      // what makes a new version in gyo.config.json reach the build.
+      expect(gradle).toContain('providers.fileContents(');
+    });
+
+    it('should leave build.gradle alone: Gradle reads the version from gyo.config.json itself', async () => {
       const before = read(GRADLE);
+      const written = age(GRADLE);
 
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', versionCode: 73 });
+      await syncAndroidAppIdentity(androidPath, { displayName: 'New' });
 
-      expect(read(GRADLE)).toBe(
-        before
-          .replace('versionCode = 1', 'versionCode = 73')
-          .replace('versionName = "1.0"', 'versionName = "3.15.0"')
+      expect(read(GRADLE)).toBe(before);
+      expect(fileTime(GRADLE)).toBe(written);
+      expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining(GRADLE));
+    });
+
+    it('should leave build.gradle alone when it reads gyo.config.json its own way', async () => {
+      // Not the lines of the template, but the version is gyo.config.json's: not gyo's to rewrite.
+      const own = [
+        'def pkg = new groovy.json.JsonSlurper().parseText(file("../gyo.config.json").text)',
+        'versionCode = pkg.platforms.android.versionCode',
+        'versionName = pkg.version',
+      ]
+        .map((line) => `        ${line}`)
+        .join('\n');
+      edit(GRADLE, READS_CONFIG.map((line) => `        ${line}`).join('\n'), own);
+      const written = age(GRADLE);
+
+      await syncAndroidAppIdentity(androidPath, {});
+
+      expect(read(GRADLE)).toContain(own);
+      expect(fileTime(GRADLE)).toBe(written);
+    });
+
+    describe('a project made by gyo 0.4.0 or earlier', () => {
+      it.each([
+        ['as gyo 0.4.0 wrote them', 'versionCode = 40200', 'versionName = "4.2.0"'],
+        [
+          'as gyo 0.3.0 wrote them, without the equals sign',
+          'versionCode 40200',
+          'versionName "4.2.0"',
+        ],
+      ])(
+        'should replace the two literal lines, %s, with those of the template',
+        async (_how, code, name) => {
+          const template = withLiteralVersion(projectPath, code, name);
+
+          await syncAndroidAppIdentity(androidPath, {});
+
+          expect(read(GRADLE)).toBe(template);
+        }
+      );
+
+      it('should replace them where no comment went with them', async () => {
+        const template = withLiteralVersion(
+          projectPath,
+          'versionCode 1',
+          'versionName "1.0"',
+          false
+        );
+
+        await syncAndroidAppIdentity(androidPath, {});
+
+        expect(read(GRADLE)).toBe(template);
+      });
+
+      it('should keep the line breaks of the file', async () => {
+        const template = withLiteralVersion(projectPath);
+        // A file Windows wrote: the same lines, each ending in CRLF.
+        fs.writeFileSync(androidFilePath(projectPath, GRADLE), read(GRADLE).replace(/\n/g, '\r\n'));
+
+        await syncAndroidAppIdentity(androidPath, {});
+
+        expect(read(GRADLE)).toBe(template.replace(/\n/g, '\r\n'));
+      });
+
+      it('should say that build.gradle changed, and that it is to be committed', async () => {
+        withLiteralVersion(projectPath);
+
+        await syncAndroidAppIdentity(androidPath, {});
+
+        expect(logger.info).toHaveBeenCalledWith(
+          `${androidFilePath(projectPath, GRADLE)} now reads its version from gyo.config.json, as a project made by gyo 0.5.0 does. Commit it.`
+        );
+      });
+
+      it('should leave build.gradle alone from the second build on', async () => {
+        withLiteralVersion(projectPath);
+        await syncAndroidAppIdentity(androidPath, {});
+        const written = age(GRADLE);
+
+        await syncAndroidAppIdentity(androidPath, {});
+
+        expect(fileTime(GRADLE)).toBe(written);
+      });
+
+      it.each([
+        ['only the version name of them', ['versionName = "4.2.0"']],
+        ['a version of its own', ['versionCode = 40000 + 3', 'versionName = "4.0.0" + ""']],
+      ])(
+        'should fail clearly, and touch nothing, when build.gradle holds %s',
+        async (_what, lines) => {
+          withLiteralVersion(projectPath);
+          const indented = (each: string[]): string =>
+            each.map((line) => `        ${line}`).join('\n');
+          const held = edit(
+            GRADLE,
+            indented(['versionCode = 40200', 'versionName = "4.2.0"']),
+            indented(lines)
+          );
+          const labelBefore = read(STRINGS);
+
+          await expect(syncAndroidAppIdentity(androidPath, { displayName: 'New' })).rejects.toThrow(
+            [
+              `${androidFilePath(projectPath, GRADLE)} does not read its version from gyo.config.json,`,
+              'and has no "versionCode <number>" line followed by a "versionName" line.',
+              'Take the defaultConfig block of app/build.gradle from a project made by gyo 0.5.0 or later.',
+            ].join(' ')
+          );
+
+          expect(read(GRADLE)).toBe(held);
+          expect(read(STRINGS)).toBe(labelBefore);
+        }
       );
     });
-
-    it('should keep the version code when none is configured', async () => {
-      const before = read(GRADLE);
-
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0' });
-
-      expect(read(GRADLE)).toBe(before.replace('versionName = "1.0"', 'versionName = "3.15.0"'));
-    });
-
-    it('should keep a quote in the version from ending the Gradle string', async () => {
-      await syncAndroidAppIdentity(androidPath, { versionName: '1.0 "beta"' });
-
-      expect(read(GRADLE)).toContain('versionName = "1.0 \\"beta\\""');
-    });
-
-    it.each([
-      { line: 'versionCode = 1', earlier: 'versionCode 1', written: 'versionCode 73' },
-      {
-        line: 'versionName = "1.0"',
-        earlier: 'versionName "1.0"',
-        written: 'versionName "3.15.0"',
-      },
-    ])(
-      'should keep how $line is written in a project made by an earlier gyo',
-      async ({ line, earlier, written }) => {
-        edit(GRADLE, line, earlier);
-
-        await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', versionCode: 73 });
-
-        expect(read(GRADLE)).toContain(written);
-      }
-    );
-
-    it.each([
-      { line: 'versionCode = 1', missing: '"versionCode <number>" line' },
-      { line: 'versionName = "1.0"', missing: '"versionName" line' },
-    ])(
-      'should fail clearly when build.gradle has no $line line to update',
-      async ({ line, missing }) => {
-        edit(GRADLE, line, '');
-
-        await expect(
-          syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', versionCode: 73 })
-        ).rejects.toThrow(`${androidFilePath(projectPath, GRADLE)} has no ${missing} to update.`);
-      }
-    );
   });
 
   describe('the app label', () => {
     it('should write the display name into strings.xml', async () => {
       await syncAndroidAppIdentity(androidPath, {
-        versionName: '3.15.0',
         displayName: 'Tom & "Jerry"',
       });
 
@@ -376,7 +463,7 @@ describe('syncAndroidAppIdentity', () => {
       ['a dollar and an ampersand', 'Cash $& Carry'],
       ['a dollar and an apostrophe', "Don't $'"],
     ])('should write a display name with %s as it is', async (_what, displayName) => {
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', displayName });
+      await syncAndroidAppIdentity(androidPath, { displayName });
 
       expect(read(STRINGS)).toBe(
         `<resources>\n    <string name="app_name">${toXmlText(displayName)}</string>\n</resources>\n`
@@ -387,7 +474,7 @@ describe('syncAndroidAppIdentity', () => {
       const before = read(MANIFEST);
       const written = age(MANIFEST);
 
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', displayName: 'New' });
+      await syncAndroidAppIdentity(androidPath, { displayName: 'New' });
 
       expect(read(MANIFEST)).toBe(before);
       expect(fileTime(MANIFEST)).toBe(written);
@@ -396,7 +483,7 @@ describe('syncAndroidAppIdentity', () => {
     it('should point the manifest at the string resource when an earlier gyo put the name into it', async () => {
       const before = edit(MANIFEST, 'android:label="@string/app_name"', 'android:label="demo"');
 
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', displayName: 'New' });
+      await syncAndroidAppIdentity(androidPath, { displayName: 'New' });
 
       expect(read(MANIFEST)).toBe(
         before.replace('android:label="demo"', 'android:label="@string/app_name"')
@@ -407,7 +494,7 @@ describe('syncAndroidAppIdentity', () => {
       const before = read(STRINGS);
       const written = age(STRINGS);
 
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0' });
+      await syncAndroidAppIdentity(androidPath, {});
 
       expect(read(STRINGS)).toBe(before);
       expect(fileTime(STRINGS)).toBe(written);
@@ -429,9 +516,9 @@ describe('syncAndroidAppIdentity', () => {
       async ({ file, without, missing }) => {
         edit(file, without, '');
 
-        await expect(
-          syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', displayName: 'New' })
-        ).rejects.toThrow(`${androidFilePath(projectPath, file)} has no ${missing} to update.`);
+        await expect(syncAndroidAppIdentity(androidPath, { displayName: 'New' })).rejects.toThrow(
+          `${androidFilePath(projectPath, file)} has no ${missing} to update.`
+        );
       }
     );
   });
@@ -441,7 +528,6 @@ describe('syncAndroidAppIdentity', () => {
       const before = read(MANIFEST);
 
       await syncAndroidAppIdentity(androidPath, {
-        versionName: '3.15.0',
         iconPath: writeIcon(),
       });
 
@@ -456,18 +542,17 @@ describe('syncAndroidAppIdentity', () => {
 
     it('should replace the icon an earlier build copied', async () => {
       const iconPath = writeIcon();
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', iconPath });
+      await syncAndroidAppIdentity(androidPath, { iconPath });
       // The file behind the icon has changed since that build.
       fs.writeFileSync(iconPath, 'a new design');
 
-      await syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', iconPath });
+      await syncAndroidAppIdentity(androidPath, { iconPath });
 
       expect(fs.readFileSync(androidFilePath(projectPath, ICON), 'utf-8')).toBe('a new design');
     });
 
     it('should accept an icon whose extension is upper case', async () => {
       await syncAndroidAppIdentity(androidPath, {
-        versionName: '3.15.0',
         iconPath: writeIcon('ICON.PNG'),
       });
 
@@ -477,9 +562,9 @@ describe('syncAndroidAppIdentity', () => {
     it('should reject an icon that does not exist', async () => {
       const iconPath = path.join(projectPath, 'assets', 'icon.png');
 
-      await expect(
-        syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', iconPath })
-      ).rejects.toThrow(`Launcher icon not found: ${iconPath}`);
+      await expect(syncAndroidAppIdentity(androidPath, { iconPath })).rejects.toThrow(
+        `Launcher icon not found: ${iconPath}`
+      );
 
       expect(fs.pathExistsSync(androidFilePath(projectPath, ICON))).toBe(false);
     });
@@ -487,9 +572,9 @@ describe('syncAndroidAppIdentity', () => {
     it('should reject an icon that is not a PNG', async () => {
       const iconPath = writeIcon('icon.jpg');
 
-      await expect(
-        syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', iconPath })
-      ).rejects.toThrow(`The launcher icon must be a PNG file: ${iconPath}`);
+      await expect(syncAndroidAppIdentity(androidPath, { iconPath })).rejects.toThrow(
+        `The launcher icon must be a PNG file: ${iconPath}`
+      );
 
       expect(fs.pathExistsSync(androidFilePath(projectPath, ICON))).toBe(false);
     });
@@ -497,9 +582,7 @@ describe('syncAndroidAppIdentity', () => {
     it('should fail clearly when the manifest has no android:icon attribute to update', async () => {
       edit(MANIFEST, 'android:icon="@android:drawable/sym_def_app_icon"', '');
 
-      await expect(
-        syncAndroidAppIdentity(androidPath, { versionName: '3.15.0', iconPath: writeIcon() })
-      ).rejects.toThrow(
+      await expect(syncAndroidAppIdentity(androidPath, { iconPath: writeIcon() })).rejects.toThrow(
         `${androidFilePath(projectPath, MANIFEST)} has no android:icon attribute to update.`
       );
     });

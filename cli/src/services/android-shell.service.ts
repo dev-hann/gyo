@@ -5,10 +5,12 @@ import { ensureDir, pathExists, readFile, writeFile } from '../utils/fs';
 import { BuildFailedError } from '../core/index';
 import type { GyoConfig } from '../core/index';
 
-/** What gyo.config.json says the Android app is: its version, name and icon. */
+/**
+ * What gyo.config.json says the Android app is: its name and its icon. The
+ * version is not part of it: Gradle reads it from the config itself, from the
+ * lines of `app/build.gradle` that `READS_GYO_CONFIG` names.
+ */
 export interface AndroidAppIdentity {
-  versionName: string;
-  versionCode?: number;
   displayName?: string;
   /** Absolute path of a PNG used as the launcher icon. */
   iconPath?: string;
@@ -24,8 +26,39 @@ export interface KeystoreProperties {
 type Environment = Record<string, string | undefined>;
 
 const GRADLE_FILE = 'app/build.gradle';
-const VERSION_CODE = /versionCode(\s*=?\s*)\d+/;
-const VERSION_NAME = /versionName(\s*=?\s*)"[^"]*"/;
+/**
+ * The comment above the lines of `READS_GYO_CONFIG`, as the template holds
+ * it: a project made by gyo 0.4.0 or earlier gets the comment with the lines.
+ */
+const READS_GYO_CONFIG_COMMENT = [
+  '// The version is read from gyo.config.json, next to android/, at every',
+  '// build: `version` is versionName and `platforms.android.versionCode`',
+  '// is versionCode, 1 when it gives none. The file is read the way Gradle',
+  '// keeps track of what a build reads, so that the configuration cache',
+  '// notices a change to it.',
+];
+/**
+ * The lines of `app/build.gradle` that read the version from gyo.config.json
+ * since gyo 0.5.0: Gradle parses the config itself, so no build writes the
+ * version into the file. The file goes through `providers`, not through
+ * `File`: that is what makes a change to it invalidate a stored configuration
+ * cache, which a plain read leaves standing with the version it saw first.
+ */
+const READS_GYO_CONFIG = [
+  'def gyoConfigFile = rootProject.layout.projectDirectory.file("../gyo.config.json")',
+  'def gyoConfigText = providers.fileContents(gyoConfigFile).asText',
+  'def gyoConfig = new groovy.json.JsonSlurper().parseText(gyoConfigText.get())',
+  'versionCode = gyoConfig.platforms?.android?.versionCode ?: 1',
+  'versionName = gyoConfig.version',
+];
+/**
+ * Where a project made by gyo 0.4.0 or earlier holds its version: two literal
+ * lines, which every build rewrote, under the comment that went with them from
+ * 0.3.0 on. The lines of the file end in `\n` or in `\r\n`. The groups are the
+ * indentation and the line break, which the lines that replace them take.
+ */
+const LITERAL_VERSION =
+  /^([ \t]*)(?:\/\/ versionCode and versionName follow gyo\.config\.json; `gyo build` and\r?\n[ \t]*\/\/ `gyo run` rewrite these two lines\.\r?\n[ \t]*)?versionCode[ \t]*=?[ \t]*\d+[ \t]*(\r?\n)[ \t]*versionName[ \t]*=?[ \t]*"[^"]*"[ \t]*/m;
 const STRINGS_FILE = 'app/src/main/res/values/strings.xml';
 const MANIFEST_FILE = 'app/src/main/AndroidManifest.xml';
 const LAUNCHER_ICON_FILE = 'app/src/main/res/mipmap-xxxhdpi/ic_launcher.png';
@@ -141,27 +174,22 @@ export async function prepareReleaseSigning(
 export function toAndroidAppIdentity(config: GyoConfig, projectPath: string): AndroidAppIdentity {
   const android = config.platforms.android;
   return {
-    versionName: config.version,
-    versionCode: android?.versionCode,
     displayName: config.displayName,
     iconPath: android?.icon ? path.resolve(projectPath, android.icon) : undefined,
   };
 }
 
 /**
- * Rewrites the generated Android project so that its version, label and icon
- * match gyo.config.json. Runs before every build, so editing the config is
- * enough; the generated files are never edited by hand.
+ * Rewrites the generated Android project so that its name and icon match
+ * gyo.config.json, and its build file reads the version from it. Runs before
+ * every build, so editing the config is enough; the generated files are never
+ * edited by hand.
  */
 export async function syncAndroidAppIdentity(
   androidPath: string,
   identity: AndroidAppIdentity
 ): Promise<void> {
-  await syncGradleVersion(
-    path.join(androidPath, GRADLE_FILE),
-    identity.versionName,
-    identity.versionCode
-  );
+  await migrateGradleVersion(path.join(androidPath, GRADLE_FILE));
 
   if (identity.displayName !== undefined) {
     await syncLabel(androidPath, identity.displayName);
@@ -172,35 +200,45 @@ export async function syncAndroidAppIdentity(
   }
 }
 
-async function syncGradleVersion(
-  gradlePath: string,
-  versionName: string,
-  versionCode?: number
-): Promise<void> {
-  const gradle = await readFile(gradlePath);
-  let next = gradle;
+/** The lines that take the place of the literal ones: those of the template, at the same indentation. */
+function versionLines(indent: string, lineBreak: string): string {
+  return [...READS_GYO_CONFIG_COMMENT, ...READS_GYO_CONFIG]
+    .map((line) => indent + line)
+    .join(lineBreak);
+}
 
-  // Groovy accepts `versionCode 1` and `versionCode = 1`; a project made by
-  // an earlier gyo has the first, the template now has the second. Keep each.
-  if (versionCode !== undefined) {
-    if (!VERSION_CODE.test(next)) {
-      throw new BuildFailedError(`${gradlePath} has no "versionCode <number>" line to update.`);
-    }
-    next = next.replace(
-      VERSION_CODE,
-      (_match, assignment: string) => `versionCode${assignment}${versionCode}`
+/** True of an `app/build.gradle` that reads gyo.config.json itself, as the template has since gyo 0.5.0. */
+function readsGyoConfig(gradle: string): boolean {
+  return gradle.includes('gyo.config.json') && gradle.includes('JsonSlurper');
+}
+
+/**
+ * Makes sure `app/build.gradle` reads its version from gyo.config.json. Since
+ * gyo 0.5.0 the template does; a project made before holds the version as two
+ * literal lines, which are replaced once, and the change is the project's to
+ * commit. A file that holds its version another way is not gyo's to rewrite,
+ * and it leaves the version of gyo.config.json without effect: the build
+ * stops before Gradle.
+ */
+async function migrateGradleVersion(gradlePath: string): Promise<void> {
+  const gradle = await readFile(gradlePath);
+  if (readsGyoConfig(gradle)) return;
+
+  if (!LITERAL_VERSION.test(gradle)) {
+    throw new BuildFailedError(
+      `${gradlePath} does not read its version from gyo.config.json, and has no "versionCode <number>" line followed by a "versionName" line. Take the defaultConfig block of app/build.gradle from a project made by gyo 0.5.0 or later.`
     );
   }
 
-  if (!VERSION_NAME.test(next)) {
-    throw new BuildFailedError(`${gradlePath} has no "versionName" line to update.`);
-  }
-  next = next.replace(VERSION_NAME, (_match, assignment: string) => {
-    const quoted = versionName.replace(/[\\"]/g, '\\$&');
-    return `versionName${assignment}"${quoted}"`;
-  });
-
-  await writeFile(gradlePath, next);
+  await writeFile(
+    gradlePath,
+    gradle.replace(LITERAL_VERSION, (_match, indent: string, lineBreak: string) =>
+      versionLines(indent, lineBreak)
+    )
+  );
+  logger.info(
+    `${gradlePath} now reads its version from gyo.config.json, as a project made by gyo 0.5.0 does. Commit it.`
+  );
 }
 
 async function syncLabel(androidPath: string, label: string): Promise<void> {

@@ -130,14 +130,16 @@ What npm calls latest is installed only when it is newer than the installed vers
 
 ### Android App Identity
 
-`gyo run` and `gyo build` rewrite the generated Android project from these settings before every build.
+`android/app/build.gradle` reads the version from `gyo.config.json` itself at every build: nothing writes it into the file. `gyo run` and `gyo build` rewrite the generated Android project from the other settings before every build.
 
 | Setting | Android | Rule |
 |---------|---------|------|
-| `version` | `versionName` | — |
-| `platforms.android.versionCode` | `versionCode` | Positive integer; left as generated when unset |
+| `version` | `versionName` | Read by `android/app/build.gradle` from `gyo.config.json` |
+| `platforms.android.versionCode` | `versionCode` | Positive integer; `1` when unset |
 | `displayName` | `app_name` | Left as generated when unset |
 | `platforms.android.icon` | Launcher icon | PNG, relative to `gyo.config.json`; copied to the highest-density bucket only |
+
+A project made by gyo 0.4.0 or earlier holds the version as two literal lines in `android/app/build.gradle`. Its first build with gyo 0.5.0 or later replaces them once with the lines that read `gyo.config.json` and says that the file changed; the change is the project's to commit. A build stops before Gradle when the file holds its version neither way.
 
 ### Release Signing (Android)
 

@@ -731,7 +731,7 @@ interface PackageInfoResult {
 | `batteryLevel`, `isCharging` | `BatteryManager`; charging or full |
 | A string the device does not provide | `"Unknown"` |
 | `PackageInfoResult.packageName`, `appName` | The app itself: its application ID and its label |
-| `PackageInfoResult.versionName`, `versionCode` | What the build put in; gyo writes them from `version` and `platforms.android.versionCode` of `gyo.config.json` |
+| `PackageInfoResult.versionName`, `versionCode` | What the build put in: `android/app/build.gradle` reads them from `version` and `platforms.android.versionCode` of `gyo.config.json` |
 
 ### Setup
 

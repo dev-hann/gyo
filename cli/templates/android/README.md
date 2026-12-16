@@ -53,14 +53,12 @@ Run-time permissions are not written by gyo. Declare them in `app/src/main/Andro
 
 ## Version, Name and Icon
 
-`gyo build` and `gyo run` keep the Android project in sync with `gyo.config.json`:
-
-| gyo.config.json | Android |
-|-----------------|---------|
-| `version` | `versionName` in `app/build.gradle` |
-| `platforms.android.versionCode` | `versionCode` in `app/build.gradle` |
-| `displayName` | `app_name` in `res/values/strings.xml` |
-| `platforms.android.icon` | `res/mipmap-xxxhdpi/ic_launcher.png` and `android:icon` |
+| gyo.config.json              | Android                                               | Read or written by                                                |
+|------------------------------|-------------------------------------------------------|-------------------------------------------------------------------|
+| `version`                    | `versionName`                                         | `app/build.gradle` reads it from `gyo.config.json` at every build |
+| `platforms.android.versionCode` | `versionCode`, `1` when unset                      | `app/build.gradle` reads it from `gyo.config.json` at every build |
+| `displayName`                | `app_name` in `res/values/strings.xml`                | `gyo build` and `gyo run`, before every build                     |
+| `platforms.android.icon`     | `res/mipmap-xxxhdpi/ic_launcher.png` and `android:icon` | `gyo build` and `gyo run`, before every build                   |
 
 ## Release Signing
 

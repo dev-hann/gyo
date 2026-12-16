@@ -21,6 +21,15 @@
 ### Changed
 
 - Android: the page decides Back, and the shell hands the press on. Back closes full-screen video, then dispatches a cancelable `gyo:backbutton` event on `window` whose `detail.canGoBack` is the WebView's own answer about its history, and waits: a press the page takes with `preventDefault()` does nothing else, and a press it leaves puts the app behind the one in front. The shell no longer goes to the previous page by itself — a page goes back a page itself with `history.back()`, told whether it can by the event — so a page that does not listen for `gyo:backbutton` is put behind the one in front on every press, wherever it is. The event was a plain `Event` before; a listener that only calls `preventDefault()` needs no change
+- Android: `app/build.gradle` reads the version from `gyo.config.json` itself — `version` is `versionName` and
+  `platforms.android.versionCode` is `versionCode`, `1` when unset — so `gyo run` and `gyo build` no longer write the
+  version into the file, and a committed `android/` no longer goes stale against the config. A project made by gyo
+  0.4.0 or earlier holds the version as two literal lines; its first build with 0.5.0 replaces them once with the
+  lines that read `gyo.config.json` and says that the file changed, which is the project's to commit. A build stops
+  before Gradle when `app/build.gradle` holds its version neither way. The config is read through
+  `providers.fileContents`, so that a stored configuration cache is dropped when `gyo.config.json` changes. E2E: the
+  Android compile suite asks Gradle for the version — from the config, without a version code, under the
+  configuration cache, and after that one-time migration
 
 ## [0.4.0] - 2026-11-28
 

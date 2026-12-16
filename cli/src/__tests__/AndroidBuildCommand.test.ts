@@ -29,7 +29,7 @@ import { executeCommand } from '../utils/exec';
 import type { ExecResult } from '../utils/exec';
 import { logger } from '../utils/logger';
 import { silenceLogger } from './helpers/logger';
-import { APP_LAUNCHER_HANDLER, writePluginFixture } from './helpers/plugin';
+import { APP_LAUNCHER_HANDLER, withLiteralVersion, writePluginFixture } from './helpers/plugin';
 import { createTestProject } from './helpers/project';
 import type { TestProject } from './helpers/project';
 
@@ -133,21 +133,46 @@ describe('AndroidBuildCommand', () => {
       });
     });
 
-    it('should write the version, the version code and the display name of gyo.config.json', async () => {
-      await project.setConfig({
-        version: '3.15.0',
-        displayName: '킥뉴스',
-        platforms: { android: { enabled: true, versionCode: 73 } },
-      });
-      const held = gradleReads('app/build.gradle', 'app/src/main/res/values/strings.xml');
+    it('should write the display name of gyo.config.json where the app reads it', async () => {
+      await project.setConfig({ displayName: '킥뉴스' });
+      const held = gradleReads('app/src/main/res/values/strings.xml');
 
       await build(false);
 
-      expect(held['app/build.gradle']).toContain('versionCode = 73');
-      expect(held['app/build.gradle']).toContain('versionName = "3.15.0"');
       expect(held['app/src/main/res/values/strings.xml']).toContain(
         '<string name="app_name">킥뉴스</string>'
       );
+    });
+
+    it('should leave build.gradle to read the version from gyo.config.json itself', async () => {
+      await project.setConfig({
+        version: '3.15.0',
+        platforms: { android: { enabled: true, versionCode: 73 } },
+      });
+      const asCreated = fs.readFileSync(project.android('app/build.gradle'), 'utf-8');
+      const held = gradleReads('app/build.gradle');
+
+      await build(false);
+
+      expect(held['app/build.gradle']).toBe(asCreated);
+      expect(held['app/build.gradle']).not.toContain('versionCode = 73');
+    });
+
+    it('should give a project made by gyo 0.4.0 the version lines of the template before Gradle runs', async () => {
+      const asCreated = withLiteralVersion(project.path);
+      const held = gradleReads('app/build.gradle');
+
+      await build(false);
+
+      expect(held['app/build.gradle']).toBe(asCreated);
+    });
+
+    it('should stop the build before Gradle when build.gradle holds its version another way', async () => {
+      withLiteralVersion(project.path, 'versionCode = 40000 + 3');
+
+      await expect(build(false)).rejects.toThrow('does not read its version from gyo.config.json');
+
+      expect(executeCommand).not.toHaveBeenCalled();
     });
 
     it('should include the installed plugins as Gradle modules before Gradle runs', async () => {
